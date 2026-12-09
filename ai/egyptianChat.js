@@ -11,10 +11,15 @@ function clearChannel(channelId) {
   memories.delete(channelId);
 }
 
-async function generateEgyptianReply({ channelId, userId, username, content }) {
-  if (!channelId || !userId || !content?.trim()) throw new Error('A channel, user, and non-empty message are required.');
+async function generateEgyptianReply({ channel, channelId, userId, username, content }) {
+  if (!channelId || !userId || !content?.trim()) {
+    throw new Error('A channel, user, and non-empty message are required.');
+  }
+
   const now = Date.now();
   if (now - (cooldowns.get(userId) || 0) < COOLDOWN_MS) return null;
+  // Reserve the cooldown before awaiting network I/O to prevent simultaneous requests.
+  cooldowns.set(userId, now);
 
   const history = memories.get(channelId) || [];
   const userMessage = `${username || 'صاحبنا'}: ${content.trim().slice(0, 2000)}`;
@@ -23,27 +28,42 @@ async function generateEgyptianReply({ channelId, userId, username, content }) {
     ...history,
     { role: 'user', content: userMessage }
   ];
-  const baseUrl = (process.env.AI_BASE_URL || 'https://api.groq.com/openai/v1').replace(/\/+$/, '');
-  const response = await fetchWithKeyFallback(`${baseUrl}/chat/completions`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: process.env.AI_MODEL || 'llama-3.3-70b-versatile', messages, temperature: 0.9, max_tokens: 180 }),
-    signal: AbortSignal.timeout(30_000)
-  });
 
-  let data;
-  try { data = await response.json(); }
-  catch { throw new Error('AI provider returned an invalid response.'); }
-  const reply = data.choices?.[0]?.message?.content?.trim();
-  if (!reply) throw new Error('AI provider returned an empty reply.');
+  try {
+    if (channel?.sendTyping) await channel.sendTyping();
+    const baseUrl = (process.env.AI_BASE_URL || 'https://api.groq.com/openai/v1').replace(/\/+$/, '');
+    const response = await fetchWithKeyFallback(`${baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: process.env.AI_MODEL || 'llama-3.3-70b-versatile',
+        messages,
+        temperature: 0.9,
+        max_tokens: 180
+      }),
+      signal: AbortSignal.timeout(30_000)
+    });
 
-  cooldowns.set(userId, now);
-  memories.set(channelId, [
-    ...history,
-    { role: 'user', content: userMessage },
-    { role: 'assistant', content: reply.slice(0, 4000) }
-  ].slice(-MAX_MESSAGES));
-  return reply.slice(0, 1900);
+    let data;
+    try {
+      data = await response.json();
+    } catch {
+      throw new Error('AI provider returned an invalid response.');
+    }
+    const reply = data.choices?.[0]?.message?.content?.trim();
+    if (!reply) throw new Error('AI provider returned an empty reply.');
+
+    memories.set(channelId, [
+      ...history,
+      { role: 'user', content: userMessage },
+      { role: 'assistant', content: reply.slice(0, 4000) }
+    ].slice(-MAX_MESSAGES));
+    return reply.slice(0, 1900);
+  } catch (error) {
+    // Failed provider attempts should not consume the user's full cooldown.
+    if (cooldowns.get(userId) === now) cooldowns.delete(userId);
+    throw error;
+  }
 }
 
 module.exports = { clearChannel, generateEgyptianReply };

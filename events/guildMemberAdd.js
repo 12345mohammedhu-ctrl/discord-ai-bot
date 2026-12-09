@@ -1,5 +1,5 @@
 const { getSettings } = require('../database/db');
-const { EmbedBuilder } = require('discord.js');
+const { EmbedBuilder, PermissionFlagsBits } = require('discord.js');
 
 module.exports = {
   name: 'guildMemberAdd',
@@ -8,7 +8,10 @@ module.exports = {
     if (settings.auto_role_id) {
       try {
         const role = await member.guild.roles.fetch(settings.auto_role_id);
-        if (role && member.guild.members.me.permissions.has('ManageRoles') && role.position < member.guild.members.me.roles.highest.position) await member.roles.add(role, 'Configured automatic member role');
+        const botMember = member.guild.members.me;
+        if (role && botMember?.permissions.has(PermissionFlagsBits.ManageRoles) && role.position < botMember.roles.highest.position) {
+          await member.roles.add(role, 'Configured automatic member role');
+        }
       } catch (error) { console.error(`Could not assign auto-role in ${member.guild.id}:`, error.message); }
     }
     if (!settings.welcome_channel_id) return;

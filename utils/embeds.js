@@ -13,11 +13,11 @@ async function logAction(guild, description) {
   } catch (err) { console.error('Could not send moderation log:', err.message); }
 }
 function hasPermission(interaction, permission) {
-  return interaction.memberPermissions?.has(permission);
+  return interaction.memberPermissions?.has(permission) ?? false;
 }
 function requirePermission(interaction, permission, label = 'permission') {
   if (hasPermission(interaction, permission)) return true;
-  interaction.reply({ embeds: [error(`You need the **${label}** permission to use this command.`)], ephemeral: true });
+  interaction.reply({ embeds: [error(`You need the **${label}** permission to use this command.`)], ephemeral: true }).catch(() => {});
   return false;
 }
 function canModerateTarget(interaction, target) {
@@ -25,7 +25,7 @@ function canModerateTarget(interaction, target) {
   if (target.id === interaction.user.id) return 'You cannot moderate yourself.';
   const botMember = interaction.guild.members.me;
   if (botMember && target.roles.highest.position >= botMember.roles.highest.position) return 'My role must be higher than the target member’s role.';
-  if (interaction.member?.roles?.highest && target.roles.highest.position >= interaction.member.roles.highest.position && interaction.user.id !== interaction.guild.ownerId) return 'Your highest role must be above the target member’s role.';
+  if (interaction.member?.roles?.highest && target.roles.highest.position >= interaction.member.roles.highest.position && interaction.user.id !== interaction.guild.ownerId) return 'Your highest role must be higher than the target member’s role.';
   return null;
 }
 module.exports = { EmbedBuilder, PermissionFlagsBits, success, error, info, logAction, requirePermission, canModerateTarget };

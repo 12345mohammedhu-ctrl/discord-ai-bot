@@ -10,7 +10,16 @@ async function deploy() {
   if (!clientId) throw new Error('DISCORD_CLIENT_ID is missing. Add your Discord application ID to the local .env file.');
 
   const commandsDir = path.join(__dirname, 'commands');
-  const commands = fs.readdirSync(commandsDir).filter(file => file.endsWith('.js')).map(file => require(path.join(commandsDir, file)).data.toJSON());
+  if (!fs.existsSync(commandsDir)) throw new Error('The commands directory is missing.');
+  const commands = [];
+  for (const file of fs.readdirSync(commandsDir).filter(name => name.endsWith('.js')).sort()) {
+    const command = require(path.join(commandsDir, file));
+    if (!command.data?.toJSON || typeof command.execute !== 'function') {
+      throw new Error(`Invalid command module: ${file}`);
+    }
+    commands.push(command.data.toJSON());
+  }
+
   const rest = new REST({ version: '10' }).setToken(token);
   await rest.put(Routes.applicationCommands(clientId), { body: commands });
   console.log(`Successfully registered ${commands.length} global slash commands.`);

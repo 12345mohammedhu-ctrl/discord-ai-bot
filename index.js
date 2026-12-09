@@ -6,8 +6,9 @@ const path = require('node:path');
 process.on('unhandledRejection', reason => console.error('Unhandled promise rejection:', reason));
 process.on('uncaughtException', error => console.error('Uncaught exception:', error));
 
-if (!process.env.DISCORD_TOKEN) {
-  console.error('DISCORD_TOKEN is missing. Copy .env.example to .env and configure it.');
+const token = process.env.DISCORD_TOKEN?.trim();
+if (!token) {
+  console.error('DISCORD_TOKEN is missing. Add your bot token to the local .env file (copy .env.example); the token value will not be displayed.');
   process.exitCode = 1;
 } else {
   const client = new Client({
@@ -40,8 +41,9 @@ if (!process.env.DISCORD_TOKEN) {
       else await interaction.reply(payload).catch(() => {});
     }
   });
-  client.login(process.env.DISCORD_TOKEN).catch(error => {
-    console.error('Discord login failed:', error);
+  client.login(token).catch(error => {
+    console.error('Discord login failed. Verify the bot token and network connectivity; token values are never logged.');
+    console.error(error.message);
     process.exitCode = 1;
   });
 }

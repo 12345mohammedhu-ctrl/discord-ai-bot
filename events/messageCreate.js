@@ -17,8 +17,7 @@ module.exports = {
       if (name?.toLowerCase() === 'help') return message.reply(`Use slash commands for bot features. Prefix: \`${prefix}\` (quick commands: \`${prefix}ping\`, \`${prefix}help\`).`);
     }
 
-    const amount = Math.floor(Math.random() * 11) + 15;
-    const xpResult = addXp(message.guildId, message.author.id, amount);
+    const xpResult = addXp(message.guildId, message.author.id, Math.floor(Math.random() * 11) + 15);
     if (xpResult.awarded && xpResult.level > xpResult.previousLevel) {
       await message.channel.send({ embeds: [new EmbedBuilder().setColor(0x43b581).setDescription(`🎉 ${message.author} reached **level ${xpResult.level}**!`)] }).catch(err => console.error('Level-up announcement failed:', err.message));
     }
@@ -30,19 +29,20 @@ module.exports = {
       const referenced = await message.channel.messages.fetch(message.reference.messageId).catch(() => null);
       repliedToBot = referenced?.author?.id === message.client.user.id;
     }
-    const inAiChannel = settings.ai_enabled && settings.ai_channel_id === message.channelId;
+    const inAiChannel = Boolean(settings.ai_enabled) && settings.ai_channel_id === message.channelId;
     if (isPrefix || !(mentioned || repliedToBot || inAiChannel)) return;
 
-    let prompt = content.replace(new RegExp(`<@!?${message.client.user.id}>`, 'g'), '').trim();
-    if (!prompt && repliedToBot) prompt = content;
-    if (!prompt) prompt = 'ابدأ كلام خفيف كده.';
+    const prompt = content.replace(new RegExp(`<@!?${message.client.user.id}>`, 'g'), '').trim() || 'ابدأ كلام خفيف كده.';
     try {
       await message.channel.sendTyping();
       const reply = await generateEgyptianReply({ channelId: message.channelId, userId: message.author.id, username: message.member?.displayName || message.author.username, content: prompt });
       if (reply) await message.reply({ content: reply, allowedMentions: { repliedUser: false } });
     } catch (error) {
       console.error('Egyptian AI response failed:', error.message);
-      if (error.message.includes('AI_API_KEY')) await message.reply({ content: 'الـ AI مش متظبط لسه يا جماعة، راجعوا إعدادات الـ API.', allowedMentions: { repliedUser: false } }).catch(() => {});
+      const fallback = error.code === 'AI_KEYS_EXHAUSTED'
+        ? 'يا عم كل مفاتيح الـ AI دلوقتي مضغوطة أو خلص حدها، استنى شوية وجرب تاني.'
+        : 'يا عم حصلت لخبطة بسيطة عندي، جرّب كمان شوية.';
+      await message.reply({ content: fallback, allowedMentions: { repliedUser: false } }).catch(() => {});
     }
   }
 };
